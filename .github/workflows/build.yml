@@ -91,8 +91,10 @@ jobs:
           if [ -z "$XTOOL_BIN" ]; then
             XTOOL_BIN="$(find /tmp/xtool-app -type f -name xtool | head -1)"
           fi
+          # MacOS/xtool — это GUI+CLI бинарник; XTL_CLI=1 включает режим командной строки.
           echo "XTOOL_BIN=$XTOOL_BIN" >> "$GITHUB_ENV"
-          "$XTOOL_BIN" --version
+          echo "XTL_CLI=1" >> "$GITHUB_ENV"
+          XTL_CLI=1 "$XTOOL_BIN" --version
 
       - name: Select VPN configuration
         if: matrix.variant == 'vpn'
