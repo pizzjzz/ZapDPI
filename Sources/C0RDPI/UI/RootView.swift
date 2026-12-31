@@ -31,23 +31,33 @@ struct RootView: View {
     @StateObject private var connection = ConnectionModel()
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch selectedTab {
-                case .home:
-                    HomeView(onOpenStrategies: { selectedTab = .strategies })
-                case .strategies:
-                    StrategiesView()
-                case .settings:
-                    SettingsView()
+        // Нативный TabView: на iOS 26 система сама рисует парящий Liquid Glass
+        // таб-бар с морфящейся стеклянной пилюлей выбранной вкладки (как в App Store),
+        // а на iOS 17–18 — стандартный таб-бар.
+        TabView(selection: $selectedTab) {
+            HomeView(onOpenStrategies: { selectedTab = .strategies })
+                .tabItem {
+                    Label(AppTab.home.title, systemImage: AppTab.home.icon)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(AppTab.home)
 
-            GlassTabBar(selection: $selectedTab)
-                .padding(.bottom, 10)
+            StrategiesView()
+                .tabItem {
+                    Label(AppTab.strategies.title, systemImage: AppTab.strategies.icon)
+                }
+                .tag(AppTab.strategies)
+
+            SettingsView()
+                .tabItem {
+                    Label(AppTab.settings.title, systemImage: AppTab.settings.icon)
+                }
+                .tag(AppTab.settings)
         }
+        .tint(.accentColor)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .onChange(of: selectedTab) { _, _ in
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
         .environmentObject(settings)
         .environmentObject(connection)
     }

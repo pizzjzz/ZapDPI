@@ -17,7 +17,6 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Настройки")
-            .contentMargins(.bottom, 104, for: .scrollContent)
         }
     }
 

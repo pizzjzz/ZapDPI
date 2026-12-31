@@ -24,7 +24,7 @@ struct StrategiesView: View {
                 domainsCard
                 argsPreviewCard
                 builtInListCard
-                Spacer(minLength: 96)
+                Spacer(minLength: 24)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
