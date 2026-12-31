@@ -109,6 +109,29 @@ C0RDPI/
 
 xtool — кроссплатформенная замена Xcode: <https://github.com/xtool-org/xtool>.
 
+### Один клик без ручных команд (Windows → WSL)
+
+В корне репозитория есть готовые лаунчеры:
+
+| Файл | Действие |
+|------|----------|
+| **`C0RDPI-build.bat`** | Двойной клик: заходит в WSL-дистрибутив `Ubuntu`, обновляет `~/ZapDPI` и открывает меню сборки (установка на iPhone, только `.app`, VPN IPA, очистка) |
+| **`C0RDPI-VPN-IPA.bat`** | Двойной клик: сразу собирает `dist/C0RDPI-vpn-unsigned.ipa` с `C0RDPITunnel.appex` для сторонней подписи |
+
+Если у вас другой WSL-дистрибутив — поправьте строку `set WSL_DISTRO=Ubuntu`
+в `.bat` (список: `wsl -l -q`).
+
+Внутри WSL то же меню доступно вручную:
+
+```bash
+cd ~/ZapDPI
+bash build.sh            # интерактивное меню
+bash build.sh dev        # сразу xtool dev (сборка + установка на iPhone)
+bash build.sh app        # только xtool dev build
+bash build.sh ipa        # VPN IPA
+bash build.sh clean      # очистить .build и пересобрать
+```
+
 ### Предварительно
 
 - WSL2 (Ubuntu) на Windows; для установки на iPhone — USB-проброс
