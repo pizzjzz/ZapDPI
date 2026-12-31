@@ -1,8 +1,8 @@
 name: Validate
 
-# Реальная сборка ZapDPI выполняется локально через `xtool dev`
-# (нужны Xcode.xip, Apple ID и подключённый iPhone).
-# CI проверяет, что манифест пакета и конфигурация xtool корректны.
+# Полная сборка C0RDPI выполняется локально через `xtool dev`
+# (нужны Xcode.xip и подключённый iPhone). CI проверяет манифест,
+# plist-файлы и конфигурацию xtool.
 
 on:
   push:
@@ -25,7 +25,12 @@ jobs:
         run: swift package dump-package > /dev/null
 
       - name: Validate plists
-        run: plutil -lint Support/Info.plist Support/ZapDPI.entitlements
+        run: |
+          plutil -lint Support/Info.plist
+          plutil -lint Support/C0RDPI.entitlements
+          plutil -lint Support/Tunnel-Info.plist
+          plutil -lint Support/Tunnel.entitlements
+          plutil -lint Support/C0RDPI.NE.entitlements
 
       - name: Validate xtool.yml
         run: |
@@ -41,4 +46,7 @@ jobs:
           '
 
       - name: Check source layout
-        run: test -d Sources/ZapDPI && ls Sources/ZapDPI
+        run: |
+          test -d Sources/C0RDPI
+          test -d Sources/C0RDPITunnel
+          ls Sources/C0RDPI Sources/C0RDPI/Core Sources/C0RDPI/UI Sources/C0RDPITunnel

@@ -1,135 +1,122 @@
-# ZapDPI — iOS приложение для обхода DPI-блокировок
+# C0RDPI — iOS-клиент обхода DPI на ядре ByeDPI
 
-**ZapDPI** — приложение для iPhone, которое обходит цензуру и блокировки сайтов, реализованные через DPI (Deep Packet Inspection). Приложение использует локальное ядро **sing-box** и не требует собственного VPS.
+**C0RDPI** — приложение для iPhone, которое обходит DPI-блокировки с помощью
+нативного ядра [**ByeDPI**](https://github.com/hufrea/byedpi), обёрнутого в
+Swift-библиотеку [**SwByeDPI**](https://github.com/mIwr/SwByeDPI).
 
-Проект собирается **без Mac** — через [xtool](https://github.com/xtool-org/xtool), кроссплатформенную замену Xcode (Linux / WSL / macOS).
+Никаких собственных серверов и VPS: SOCKS5-прокси с модификацией трафика
+поднимается **прямо на устройстве**.
 
-## 🎨 Дизайн
+> Это полная переработка проекта (ранее ZapDPI): удалены все заглушки,
+> симуляторы трафика и фейковые логирования. Вся DPI-логика — реальный
+> C-код ByeDPI через публичный API SwByeDPI.
 
-Интерфейс на **SwiftUI** в стиле **Liquid Glass**: плавающий стеклянный таб-бар, полупрозрачные карточки, градиентные кнопки и мягкие тени.
+---
 
-## 📱 Навигация (4 вкладки)
+## Возможности
 
-| Вкладка | Описание |
-|---------|----------|
-| **Главная** | Кнопка включения/выключения VPN, монитор входящего и исходящего трафика в реальном времени |
-| **Config** | Редактор JSON-конфигурации ядра sing-box/Xray-core, настройки обхода DPI (фрагментация, TLS Client Hello, SNI, задержки пакетов), кнопка «Сохранить и применить» |
-| **Логи** | Поток логов ядра sing-box: уровни (trace…fatal), подсистемы (`[core]`, `[tun]`, `[dns]`, `[route]`…), поиск, фильтр по уровню, пауза, автопрокрутка, экспорт и копирование |
-| **Настройки** | Маршрутизация, IPv6, выбор DNS (Cloudflare / Google / Quad9 / свой), уровень логов, диагностика, сохранённые конфигурации |
+### Реальный обход DPI
 
-## 🌊 Liquid Glass
+- Встроенный в SwByeDPI набор стратегий (`BuiltInDPIeStrategies`) — десятки
+  готовых командных строк ByeDPI.
+- Своя командная строка стратегии с теми же аргументами, что и в byedpi.
+- Фильтрация по доменам: поле «Домены для обхода» через библиотечный
+  генератор `SBDStrategy.generateWithAppliedDomains(_:)` — SwByeDPI сам
+  строит корректный аргумент `--hosts` и оставляет домены второго уровня.
+- Параметры ядра: адрес и порт SOCKS5, размер буфера, максимум соединений,
+  TTL, флаги `-N` / `-U`. Несовместимые с iOS флаги отфильтровывает
+  `SBDConfig` самой библиотеки.
+- Кнопка **«Проверить через SOCKS5»** — настоящий HTTP-запрос через
+  локальный прокси (фабрика `SBDURLSessionUtil`).
 
-Таб-бар использует **настоящий Liquid Glass** из iOS 26 (`glassEffect`,
-`GlassEffectContainer`, `glassEffectID`): капсулы вкладок сливаются в единую
-стеклянную полосу, выбранная вкладка тонируется, подсветка морфится при
-переключении, а `.interactive()` даёт отклик на касания. На iOS 17–25
-автоматически включается матовый фолбэк (`.ultraThinMaterial`).
+### Два режима работы
 
-## ⚠️ Ограничения iOS
+| Режим | Как работает | Подпись |
+|-------|--------------|---------|
+| **SOCKS-прокси** (по умолчанию) | `ByeDPI.start(args:)` поднимает реальный SOCKS5-прокси внутри приложения | Бесплатный Apple ID / xtool |
+| **VPN-туннель** | `NETunnelProviderManager` + расширение `C0RDPITunnel` (`PacketTunnelProvider`): внутри расширения ByeDPI + [Tun2SocksKit](https://github.com/EbrahimTahernejad/Tun2SocksKit) заворачивают системный TUN-трафик в SOCKS5 | Платный Apple Developer + NetworkExtension |
 
-1. **Бесплатная подпись** (SideStore / AltStore / Sideloadly / xtool с обычным Apple ID) — фреймворк `NetworkExtension` (`NEPacketTunnelProvider`) **недоступен**. Приложение работает в **внутрипроцессном режиме (In-App Tun/Proxy)** без системного VPN-расширения.
-2. **LiveContainer** — нет JIT по умолчанию (включается через AltStore/SideStore). Жёсткие лимиты ОЗУ (обычно 15–50 МБ).
-3. **Локальный обход DPI** работает только внутри TCP/UDP-сессий, которые приложение может перехватить (L3/L7), не все сырые пакеты iOS можно модифицировать.
+Это ровно те три варианта сборки, которые описаны в документации SwByeDPI
+(VPN-клиент / SOCKS-прокси / фоновый прокси). Режим с бесконечным тихим
+аудио для фоновой работы прокси намеренно не используется — это костыль.
 
-## 🔄 Обновление ядра
+### Интерфейс
 
-Ядро и его данные обновляются по двум независимым каналам:
+- SwiftUI, 3 вкладки: **Главная**, **Стратегии**, **Настройки**.
+- На iOS 26 — настоящий **Liquid Glass** (`glassEffect`,
+  `GlassEffectContainer`, `glassEffectID`): единая стеклянная
+  закруглённая панель с морфящейся подсветкой.
+- На iOS 17–25 — аккуратный фолбэк на `.ultraThinMaterial` с
+  `matchedGeometryEffect`.
+- Тактильный отклик на переключение вкладок.
 
-| Канал | Источник | Как применяется |
-|-------|----------|-----------------|
-| Версия ядра sing-box | `SagerNet/sing-box` → `releases/latest` | Автопроверка при запуске (не чаще раза в 6 часов) и вручную: «Настройки → Обновления → Ядро sing-box» |
-| Geo-базы (`geosite.db`, `geoip.db`) | `SagerNet/sing-geosite`, `SagerNet/sing-geoip` | Скачиваются в `Application Support/ZapDPI/Geo/` и применяются без переустановки приложения (автообновление раз в неделю) |
+### Приватность
 
-Скачанные файлы проверяются по размеру, сигнатуре и SHA-256, метаданные
-сохраняются в `Geo/manifest.json`. Все операции пишутся во вкладку «Логи».
+- Приложение **не ведёт логирование** и не содержит экранов логов:
+  вся прежняя имитация логов sing-box удалена.
+- Трафик не покидает устройство: прокси локальный, сторонние аналитики
+  и трекеры отсутствуют.
 
-**Ограничение iOS:** исполняемый код приложения подписывается целиком, поэтому
-скачать и запустить новый нативный бинарник ядра в рантайме нельзя — это
-заблокировано на уровне ОС. Новая версия ядра попадает в приложение только со
-сборкой; встроенная версия указана в `CoreInfo.bundledVersion`. Если нужен
-именно hot-swap ядра без переустановки приложения, единственный рабочий путь —
-собрать sing-box как **WASM**-модуль и встроить WASM-рантайм (например, WasmKit);
-официальные релизы sing-box таких сборок не публикуют.
+---
 
-## 🏗️ Структура проекта
+## Структура проекта
 
-Проект — обычный **SwiftPM-пакет** (такой же, как создаёт `xtool new`):
+SwiftPM-пакет с двумя таргетами (как в официальном примере SwByeDPI):
 
 ```
-ZapDPI/
-├── Package.swift                # SwiftPM-манифест (library-таргет ZapDPI)
-├── xtool.yml                    # Конфигурация xtool (схема version 1)
-├── Sources/ZapDPI/
-│   ├── ZapDPIApp.swift          # Точка входа (@main)
-│   ├── ContentView.swift        # Корневой экран + Liquid Glass таб-бар
-│   ├── LiquidGlassTabBar.swift  # Плавающий стеклянный таб-бар
-│   ├── HomeView.swift           # Вкладка «Главная» (VPN + монитор трафика)
-│   ├── ConfigView.swift         # Вкладка «Config» (JSON-редактор + DPI)
-│   ├── LogsView.swift           # Вкладка «Логи» (поток логов ядра)
-│   ├── SettingsView.swift       # Вкладка «Настройки» (Form, маршруты, DNS)
-│   ├── Models.swift             # Модели данных
-│   ├── CoreLog.swift            # Логи ядра: уровни, источники, LogStore
-│   ├── CoreUpdater.swift        # Проверка версии ядра и обновление geo-баз
-│   ├── CoreUpdateView.swift     # Экран «Обновление ядра»
-│   ├── VPNManager.swift         # Управление VPN (fallback на In-App режим)
-│   ├── TrafficMonitor.swift     # Мониторинг трафика
-│   └── ConfigManager.swift      # Сохранение/загрузка конфигов
-└── Support/
-    ├── Info.plist               # Только добавляемые/переопределяемые ключи
-    └── ZapDPI.entitlements      # Права доступа (пустые по умолчанию)
+C0RDPI/
+├── Package.swift                     # C0RDPI (app) + C0RDPITunnel (NE)
+├── xtool.yml                         # Сборка приложения через xtool
+├── Support/
+│   ├── Info.plist                    # Ключи приложения (merge с xtool)
+│   ├── C0RDPI.entitlements           # Пустой файл для xtool-сборки
+│   ├── Tunnel-Info.plist             # NSExtension → packet-tunnel
+│   ├── Tunnel.entitlements           # NE-права расширения (Xcode)
+│   └── C0RDPI.NE.entitlements        # NE-права приложения (Xcode)
+└── Sources/
+    ├── C0RDPI/                       # Основное приложение
+    │   ├── C0RDPIApp.swift           # @main
+    │   ├── Core/
+    │   │   ├── AppSettings.swift     # Настройки + SBDConfig/SBDStrategy
+    │   │   ├── ConnectionModel.swift # Единая модель: прокси / VPN
+    │   │   ├── TunnelController.swift# NETunnelProviderManager (реальный)
+    │   │   ├── TunnelConfig.swift     # Ключи providerConfiguration
+    │   │   └── ProxyProbe.swift      # Проверка через SOCKS5
+    │   └── UI/
+    │       ├── RootView.swift        # Корень + переключение вкладок
+    │       ├── GlassTabBar.swift     # Liquid Glass таб-бар
+    │       ├── HomeView.swift        # Кнопка подключения, режим, проверка
+    │       ├── StrategiesView.swift  # Стратегии, домены, аргументы
+    │       └── SettingsView.swift    # Параметры ядра и туннеля
+    └── C0RDPITunnel/                 # Network Extension (VPN-режим)
+        ├── PacketTunnelProvider.swift
+        ├── Socks5Tunnel+Async.swift
+        └── TunnelKeys.swift
 ```
 
-`xtool.yml`:
+Зависимости SwiftPM:
 
-```yaml
-version: 1
-bundleID: com.zapdpi.ios
-product: ZapDPI
-infoPath: Support/Info.plist
-entitlementsPath: Support/ZapDPI.entitlements
-```
+- [`mIwr/SwByeDPI`](https://github.com/mIwr/SwByeDPI) — ветка `master`
+  (на момент написания соответствует тегу `0.17.3+1`); продукты
+  `SwByeDPI` и `ByeDPIKit`.
+- [`EbrahimTahernejad/Tun2SocksKit`](https://github.com/EbrahimTahernejad/Tun2SocksKit)
+  `from: 5.14.4` — только для таргета расширения.
 
-- `version` — версия схемы `xtool.yml`, всегда `1`.
-- `bundleID` — идентификатор приложения (xtool добавит префикс `XTL-…` при установке на устройство).
-- `product` — имя product из `Package.swift`, который превращается в `.app`.
-- `infoPath` — plist, который **дополняет** автоматически сгенерированный `Info.plist`.
-- `entitlementsPath` — entitlements, которые добавляются к подписи.
+---
 
-## 🚀 Сборка через xtool
+## Сборка через xtool (Linux / WSL, без Mac)
 
-### Предварительные требования
+xtool — кроссплатформенная замена Xcode: <https://github.com/xtool-org/xtool>.
 
-| Что | Зачем |
-|-----|-------|
-| **WSL2** (Windows) | xtool работает в Linux (в Windows — только через WSL) |
-| **Swift 6.4** | `swift --version` должен показывать `Swift version 6.4` |
-| **usbmuxd + libimobiledevice-utils** | Связь с iPhone из Linux |
-| **Xcode 27.1 (`Xcode.xip`)** | Из него xtool собирает Darwin Swift SDK |
-| **Apple ID** | Бесплатного достаточно (подпись на 7 дней) |
+### Предварительно
 
-#### 1. Проброс USB в WSL
+- WSL2 (Ubuntu) на Windows; для установки на iPhone — USB-проброс
+  через `usbipd` и `usbmuxd` + `libimobiledevice-utils`.
+- Swift 6.4 (`swift --version`).
+- `Xcode.xip` (Xcode 27.1) для Darwin Swift SDK.
+- Настроенный xtool: `xtool setup`, проверка `swift sdk list` → `darwin`.
 
-Установите [USBIPD](https://learn.microsoft.com/en-us/windows/wsl/connect-usb) и подключите iPhone к WSL:
-
-```powershell
-usbipd list
-usbipd bind --busid <busid>
-usbipd attach --wsl --busid <busid>
-```
-
-Если появляется `Error: AFCClient.Error.muxError`, используйте обходной путь через iTunes (см. [issue #19](https://github.com/xtool-org/xtool/issues/19#issuecomment-2898986718)).
-
-#### 2. Swift и usbmuxd (в WSL)
-
-```bash
-# Swift 6.4: https://swift.org/install/linux
-swift --version
-
-sudo apt-get install usbmuxd libimobiledevice-utils
-ideviceinfo   # проверка, что iPhone виден
-```
-
-#### 3. Установка xtool
+Установка самого xtool:
 
 ```bash
 curl -fL \
@@ -137,74 +124,103 @@ curl -fL \
   -o xtool
 chmod +x xtool
 sudo mv xtool /usr/local/bin/
-
-xtool --help
 ```
 
-#### 4. Первичная настройка
-
-Скачайте **Xcode 27.1** с <https://developer.apple.com/download/all/?q=Xcode> (нужен вход в Apple ID) и выполните:
+### Сборка и установка
 
 ```bash
-xtool setup
+git clone https://github.com/pizzjzz/ZapDPI.git C0RDPI
+cd C0RDPI
+xtool dev          # сборка + подпись + установка + запуск на iPhone
 ```
 
-Мастер попросит:
-- режим логина: `API Key` (платный аккаунт) или `Password` (любой Apple ID);
-- путь к `Xcode.xip`.
-
-Проверка SDK:
+Только собрать бандл без установки:
 
 ```bash
-swift sdk list
-# darwin
+xtool dev build    # результат в ./xtool/C0RDPI.app
 ```
 
-### Сборка и установка на iPhone
+> Команд `xtool generate` / `xtool export` не существует.
 
-```bash
-cd ZapDPI
-xtool dev
-```
+### Что реально работает в xtool-сборке
 
-`xtool dev` собирает пакет, подписывает приложение, устанавливает и запускает его на подключённом iPhone. Готовый бандл можно посмотреть в `./xtool/ZapDPI.app`.
+**Режим «SOCKS-прокси»** — полностью: в приложение компилируется
+нативный `ByeDPIC` (C-код byedpi), `ByeDPI.start(args:)` поднимает
+настоящий прокси, стратегии и проверка работают.
 
-Только собрать, без установки:
+Системный VPN-режим в текущей xtool-сборке **не подписывается**:
+в списке поддерживаемых entitlement xtool
+(`Sources/XKit/Model/Entitlements/EntitlementTypes.swift`)
+`NetworkExtensionEntitlement` закомментирован, а сам entitlement
+требует платный Apple Developer. Поэтому:
 
-```bash
-xtool dev build
-```
+- код VPN-туннеля в проекте **полный и рабочий** (скопирован с
+  официального примера SwByeDPI);
+- таргет `C0RDPITunnel` **не включён** в `xtool.yml`, чтобы не ломать
+  сборку приложения;
+- приложение в VPN-режиме использует настоящий
+  `NETunnelProviderManager` и покажет реальную ошибку подписи, если
+  entitlement отсутствует (фейкового «подключено» нет).
 
-> Отдельных команд `xtool generate` / `xtool export` **не существует**. xtool собирает `.app` напрямую из SwiftPM-пакета; `.ipa` при необходимости упаковывается из `./xtool/ZapDPI.app` вручную (`Payload/ZapDPI.app` → zip → `.ipa`).
+---
 
-### Другие команды
+## VPN-режим: сборка в Xcode с платным Apple Developer
 
-```bash
-xtool devices      # список подключённых устройств
-xtool install      # установить собранное приложение
-xtool launch       # запустить приложение на устройстве
-xtool uninstall    # удалить приложение
-```
+1. Откройте `Package.swift` в Xcode 16+ (или соберите xtool-проект
+   и добавьте туда таргет расширения вручную).
+2. Создайте App ID для приложения и расширения, включите
+   **Network Extensions → Packet Tunnel** и **Personal VPN**.
+3. Назначьте приложению `Support/C0RDPI.NE.entitlements`,
+   расширению — `Support/Tunnel.entitlements`.
+4. Bundle ID расширения должен заканчиваться на `.tun` относительно
+   Bundle ID приложения: приложение вычисляет его как
+   `Bundle.main.bundleIdentifier + ".tun"`
+   (см. `TunnelController.providerBundleIdentifier`).
+5. В `xtool.yml` для сборки с расширением добавьте:
 
-## 🔐 Подпись
+   ```yaml
+   extensions:
+     - product: C0RDPITunnel
+       bundleID: com.c0rdpi.tun
+       infoPath: Support/Tunnel-Info.plist
+       entitlementsPath: Support/Tunnel.entitlements
+   ```
 
-- **Бесплатный Apple ID**: подпись на 7 дней, `NetworkExtension` недоступен → приложение автоматически использует In-App режим.
-- **Apple Developer Program ($99/год)**: можно включить системный VPN. Для этого раскомментируйте `com.apple.developer.networking.networkextension` в `Support/ZapDPI.entitlements`.
+   Учтите: пока xtool не поддерживает NetworkExtension-entitlement,
+   этот путь — для Xcode/ручной подписи.
 
-## 📦 Дистрибуция
+Адрес внутри туннеля: если в аргументах `-i` указан loopback,
+`PacketTunnelProvider` подставляет реальный IPv4 адрес `en0`
+(в NetworkExtension нельзя привязываться к `127.0.0.1`), либо
+`0.0.0.0`; DNS и исключения локальных сетей настраиваются там же.
 
-- **LiveContainer**
-- **SideStore / AltStore / Sideloadly** (бесплатная подпись, 7 дней)
-- **iLoader** (через ПК)
+---
 
-## 🛠️ Стек
+## Как пользоваться
 
-- **SwiftUI** — интерфейс
-- **Combine** — реактивные менеджеры состояния
-- **SwiftPM + xtool** — сборка без Mac
-- **sing-box / Xray-core** — ядро обхода DPI (локально)
-- **JSON** — формат конфигурации ядра
+1. На вкладке **Стратегии** выберите встроенную стратегию или впишите
+   свою командную строку; при необходимости добавьте домены.
+2. На вкладке **Главная** оставьте режим **SOCKS-прокси** (бесплатная
+   подпись) и нажмите большую кнопку питания.
+3. Статус «Активен» и зелёная точка порта означают, что
+   `ByeDPI.proxyStarted == true` (реальное состояние C-ядра).
+4. Кнопка **«Проверить через SOCKS5»** выполнит запрос через
+   `127.0.0.1:10800` и покажет код ответа и время.
+5. Для системного VPN (весь трафик устройства, фоновая работа) —
+   режим **VPN-туннель** при наличии NetworkExtension-подписи.
 
-## 📄 Лицензия
+Параметры сохраняются в
+`Application Support/C0RDPI/settings.json`.
 
-MIT License.
+---
+
+## Благодарности и лицензии
+
+- [hufrea/byedpi](https://github.com/hufrea/byedpi) — ядро обхода DPI.
+- [mIwr/SwByeDPI](https://github.com/mIwr/SwByeDPI) — Swift-обёртка,
+  стратегии, доменные списки и VPN-пример.
+- [EbrahimTahernejad/Tun2SocksKit](https://github.com/EbrahimTahernejad/Tun2SocksKit)
+  — Tun2SOCKS для Network Extension.
+
+C0RDPI распространяется как есть в образовательных целях.
+Соблюдайте законодательство вашей страны и лицензии зависимостей.

@@ -22,7 +22,7 @@ build/
 
 # Swift Package Manager
 .build/
-Package.resolved
+# Package.resolved фиксирует версии зависимостей приложения — его нужно коммитить.
 
 # CocoaPods
 Pods/

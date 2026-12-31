@@ -1,5 +1,5 @@
 version: 1
-bundleID: com.zapdpi.ios
-product: ZapDPI
+bundleID: com.c0rdpi
+product: C0RDPI
 infoPath: Support/Info.plist
-entitlementsPath: Support/ZapDPI.entitlements
+entitlementsPath: Support/C0RDPI.entitlements
