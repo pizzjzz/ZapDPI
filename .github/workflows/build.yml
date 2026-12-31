@@ -1,15 +1,19 @@
 name: Build C0RDPI IPA
 
-# Автоматическая сборка C0RDPI на macOS-раннере GitHub.
+# Автоматическая сборка C0RDPI на macOS-раннере GitHub и публикация IPA в Releases.
 #
 # Зачем macOS: там предустановлен Xcode и iOS SDK — не нужен Xcode.xip
 # и сборка Darwin SDK под Linux, из-за которой падает локальная WSL-сборка.
 #
-# Артефакты:
+# Артефакты сборки:
 #   C0RDPI-proxy-ipa — приложение с SOCKS5-прокси ByeDPI (без Network Extension),
 #                      подписывается любым сервисом/Apple ID.
 #   C0RDPI-vpn-ipa   — то же приложение + C0RDPITunnel.appex (Packet Tunnel).
 #                      Требует подписи с entitlement packet-tunnel-provider.
+#
+# Публикация:
+#   - каждый push в main обновляет rolling-релиз `latest` (pre-release);
+#   - push тега vX.Y.Z создаёт постоянный релиз с этим тегом.
 #
 # IPA собираются БЕЗ постоянной подписи (adhoc xtool), финальную подпись
 # выполняет ваш сервис (Signulous и т.п.) или Xcode.
@@ -17,10 +21,7 @@ name: Build C0RDPI IPA
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "C0RDPI-*.bat"
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       variant:
@@ -31,6 +32,9 @@ on:
           - proxy
           - vpn
         default: both
+
+permissions:
+  contents: read
 
 concurrency:
   group: c0rdpi-ios-${{ github.ref }}
@@ -143,3 +147,113 @@ jobs:
           name: C0RDPI-${{ matrix.variant }}-app-debug
           path: xtool/C0RDPI.app
           retention-days: 7
+
+  release:
+    name: Publish IPAs to GitHub Releases
+    needs: build
+    # Публикуем то, что реально собралось, даже если один из вариантов упал.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - name: Checkout (for rolling tag)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all IPA artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: C0RDPI-*-ipa
+          path: dist
+          merge-multiple: true
+
+      - name: Check IPA files
+        id: files
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ls -lh dist || true
+          shopt -s nullglob
+          ipas=(dist/*.ipa)
+          if [ ${#ipas[@]} -eq 0 ]; then
+            echo "No IPA artifacts found; skipping release."
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+            printf 'IPA: %s\n' "${ipas[@]}"
+          fi
+
+      - name: Determine release channel
+        if: steps.files.outputs.has_files == 'true'
+        id: rel
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "rolling=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "rolling=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Move rolling tag to current commit
+        if: steps.files.outputs.has_files == 'true' && steps.rel.outputs.rolling == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin latest
+
+      - name: Publish / update release
+        if: steps.files.outputs.has_files == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.rel.outputs.tag }}"
+          PRERELEASE="${{ steps.rel.outputs.prerelease }}"
+          SHA="${GITHUB_SHA::7}"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          {
+            echo "## C0RDPI — сборка \`$SHA\`"
+            echo
+            echo "Автоматическая сборка из GitHub Actions."
+            echo "Лог: $RUN_URL"
+            echo
+            echo "### Файлы"
+            echo "- **C0RDPI-proxy-unsigned.ipa** — SOCKS5-обход DPI на ядре ByeDPI (подписывается любым сервисом)."
+            echo "- **C0RDPI-vpn-unsigned.ipa** — то же + Packet Tunnel Extension (нужна подпись с \`packet-tunnel-provider\`)."
+            echo
+            echo "> IPA собраны adhoc и не подписаны постоянным сертификатом."
+            echo "> GitHub отдаёт файлы релиза напрямую как \`.ipa\` (в отличие от Actions-artifacts, где внутри zip)."
+          } > notes.md
+
+          shopt -s nullglob
+          ipas=(dist/*.ipa)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ipas[@]}" --clobber
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "$TAG" --notes-file notes.md --prerelease
+            else
+              gh release edit "$TAG" --notes-file notes.md --latest
+            fi
+          else
+            FLAGS=(--title "C0RDPI $TAG" --notes-file notes.md)
+            if [ "$PRERELEASE" = "true" ]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "${FLAGS[@]}" "${ipas[@]}"
+          fi
+
+          echo "Release published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"

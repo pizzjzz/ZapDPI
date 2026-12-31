@@ -268,13 +268,25 @@ Workflow `.github/workflows/build.yml`:
   `PlugIns/C0RDPITunnel.appex`;
 - упаковывает два артефакта:
   - **`C0RDPI-proxy-ipa`** — SOCKS-прокси приложение;
-  - **`C0RDPI-vpn-ipa`** — приложение + Packet Tunnel Extension.
+  - **`C0RDPI-vpn-ipa`** — приложение + Packet Tunnel Extension;
+- отдельный job **`release`** сам публикует IPA в GitHub Releases:
+  - каждый push в `main` обновляет rolling-релиз
+    [**`latest`**](https://github.com/pizzjzz/ZapDPI/releases/tag/latest) (pre-release);
+  - push тега `vX.Y.Z` создаёт постоянный релиз.
 
-Скачать готовый `.ipa`: страница прогона **Actions → Build C0RDPI IPA →
-нужный run → Artifacts**. IPA собраны adhoc (без постоянной подписи) —
-дальше загрузите их в свой сервис подписи (Signulous и т.п.) или подпишите
-своим профилем. Для VPN-IPA сервис обязан поддерживать entitlement
-`packet-tunnel-provider` и подпись вложенного `.appex`.
+### Где скачать IPA
+
+- **Проще всего — [Releases → `latest`](https://github.com/pizzjzz/ZapDPI/releases/tag/latest)**:
+  файлы `C0RDPI-proxy-unsigned.ipa` и `C0RDPI-vpn-unsigned.ipa` лежат там
+  напрямую как `.ipa` (без вложенного zip).
+- Либо артефакты конкретного прогона: страница **Actions → Build C0RDPI IPA →
+  нужный run → Artifacts** (GitHub отдаёт их как `.zip`, внутри `.ipa`;
+  хранение 30 дней).
+
+IPA собраны adhoc (без постоянной подписи) — дальше загрузите их в свой
+сервис подписи (Signulous и т.п.) или подпишите своим профилем. Для VPN-IPA
+сервис обязан поддерживать entitlement `packet-tunnel-provider` и подпись
+вложенного `.appex`.
 
 ---
 
