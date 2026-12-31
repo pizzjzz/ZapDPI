@@ -16,6 +16,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# См. xtool-build.sh: Swift может быть только в интерактивном PATH.
+for _swiftDir in /usr/share/swift/usr/bin /usr/local/swift/usr/bin "$HOME/swift/usr/bin" "$HOME/.local/share/swift/usr/bin"; do
+    if [ -d "$_swiftDir" ]; then
+        PATH="$_swiftDir:$PATH"
+    fi
+done
+export PATH
+
 if ! command -v xtool >/dev/null 2>&1; then
   echo "Ошибка: xtool не найден в PATH. Установите xtool и выполните 'xtool setup'." >&2
   exit 1

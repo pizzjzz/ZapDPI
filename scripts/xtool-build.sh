@@ -17,6 +17,16 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Swift toolchain часто добавляется в PATH только интерактивным ~/.bashrc
+# (например, /usr/share/swift/usr/bin). Из лаунчера (.bat -> bash -lc)
+# оболочка неинтерактивна, поэтому подстраховываемся сами.
+for _swiftDir in /usr/share/swift/usr/bin /usr/local/swift/usr/bin "$HOME/swift/usr/bin" "$HOME/.local/share/swift/usr/bin"; do
+    if [ -d "$_swiftDir" ]; then
+        PATH="$_swiftDir:$PATH"
+    fi
+done
+export PATH
+
 # ---------- оформление ----------
 
 if [ -t 1 ]; then
