@@ -37,20 +37,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  matrix-prep:
+    name: Select variants
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.set.outputs.variants }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          set -euo pipefail
+          choice="${{ github.event_name == 'workflow_dispatch' && inputs.variant || 'both' }}"
+          case "$choice" in
+            proxy) echo 'variants=["proxy"]' >> "$GITHUB_OUTPUT" ;;
+            vpn)   echo 'variants=["vpn"]'   >> "$GITHUB_OUTPUT" ;;
+            *)     echo 'variants=["proxy","vpn"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
   build:
     name: Build ${{ matrix.variant }} IPA
+    needs: matrix-prep
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        variant: [proxy, vpn]
-
-    # На ручном запуске можно выбрать один вариант; на push собираем оба.
-    if: >-
-      github.event_name == 'push' ||
-      inputs.variant == 'both' ||
-      inputs.variant == matrix.variant
+        variant: ${{ fromJson(needs.matrix-prep.outputs.variants) }}
 
     steps:
       - name: Checkout
@@ -122,7 +134,7 @@ jobs:
           path: C0RDPI-${{ matrix.variant }}-unsigned.ipa
           retention-days: 30
 
-      - name: Upload app bundle (debug)
+      - name: Upload app bundle (debug on failure)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
