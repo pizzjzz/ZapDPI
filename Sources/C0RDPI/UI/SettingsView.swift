@@ -154,7 +154,7 @@ struct SettingsView: View {
     // MARK: - О приложении
 
     private var aboutSection: some View {
-        Section("О приложении") {
+        Section {
             HStack {
                 Text("Версия C0RDPI")
                 Spacer()
@@ -181,6 +181,8 @@ struct SettingsView: View {
             Link(destination: URL(string: "https://github.com/mIwr/SwByeDPI/tree/master/Example")!) {
                 Label("Пример VPN-интеграции", systemImage: "link")
             }
+        } header: {
+            Text("О приложении")
         } footer: {
             Text("C0RDPI не ведёт логирование трафика и не отправляет данные на сторонние серверы. SOCKS5-прокси работает только на устройстве.")
         }

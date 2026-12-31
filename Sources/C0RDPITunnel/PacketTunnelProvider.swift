@@ -47,6 +47,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         // система отбрасывает пакеты на loopback. На Wi-Fi подставляем
         // реальный адрес en0, иначе слушаем на всех интерфейсах.
         let bindAddress = resolveBindAddress(currentArgs: &args)
+        let launchArgs = args
 
         let tunnelSettings = makeTunnelSettings(
             bindAddress: bindAddress,
@@ -80,7 +81,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
             Task(priority: .high) {
                 // 1. Реальный ByeDPI SOCKS5-прокси с DPI-стратегией.
-                if let startError = await ByeDPI.start(args: args) {
+                if let startError = await ByeDPI.start(args: launchArgs) {
                     completionHandler(startError)
                     return
                 }
