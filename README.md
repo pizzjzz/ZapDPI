@@ -100,7 +100,8 @@ C0RDPI/
   (на момент написания соответствует тегу `0.17.3+1`); продукты
   `SwByeDPI` и `ByeDPIKit`.
 - [`EbrahimTahernejad/Tun2SocksKit`](https://github.com/EbrahimTahernejad/Tun2SocksKit)
-  `from: 5.14.4` — только для таргета расширения.
+  — ветка `main` (тег `5.20.0` имеет несовпадающий checksum бинарного
+  артефакта; в `main` манифест исправлен) — только для таргета расширения.
 
 ---
 
