@@ -1,0 +1,22 @@
+# xtool-конфиг для VPN-сборки (с Network Extension).
+#
+# Основной xtool.yml собирает приложение БЕЗ расширения (рабочий SOCKS-прокси
+# под бесплатной подписью). Этот файл используется scripts/build-vpn-ipa.sh:
+# он добавляет C0RDPITunnel.appex в PlugIns и вшивает NE-entitlements.
+#
+# Внимание: автоматическая подпись `xtool dev` сейчас НЕ поддерживает
+# NetworkExtension (в xtool закомментирован NetworkExtensionEntitlement).
+# Этот конфиг нужен, чтобы собрать IPA для ПОСЛЕДУЮЩЕЙ подписи вашим
+# сторонним сертификатом/сервисом или rcodesign.
+
+version: 1
+bundleID: com.c0rdpi
+product: C0RDPI
+infoPath: Support/Info.plist
+entitlementsPath: Support/C0RDPI.NE.entitlements
+
+extensions:
+  - product: C0RDPITunnel
+    bundleID: com.c0rdpi.tun
+    infoPath: Support/Tunnel-Info.plist
+    entitlementsPath: Support/Tunnel.entitlements

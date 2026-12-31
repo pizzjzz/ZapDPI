@@ -189,6 +189,17 @@ xtool dev build    # результат в ./xtool/C0RDPI.app
    Учтите: пока xtool не поддерживает NetworkExtension-entitlement,
    этот путь — для Xcode/ручной подписи.
 
+### Сторонний сертификат / сервис подписи (Signulous и т.п.)
+
+Проверьте, что профиль сервиса содержит `packet-tunnel-provider`
+и что сервис подписывает вложенные `PlugIns/C0RDPITunnel.appex`.
+Пошаговая проверка профиля и готовый скрипт сборки IPA с туннелем —
+в [docs/ThirdParty-Signing.md](docs/ThirdParty-Signing.md):
+
+```bash
+bash scripts/build-vpn-ipa.sh   # dist/C0RDPI-vpn-unsigned.ipa
+```
+
 Адрес внутри туннеля: если в аргументах `-i` указан loopback,
 `PacketTunnelProvider` подставляет реальный IPv4 адрес `en0`
 (в NetworkExtension нельзя привязываться к `127.0.0.1`), либо
