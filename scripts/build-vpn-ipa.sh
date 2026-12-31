@@ -26,6 +26,9 @@ if [ ! -f Package.swift ]; then
   exit 1
 fi
 
+echo "==> Подготовка зависимостей (Vendor/SwByeDPI)"
+bash "$ROOT/scripts/setup-deps.sh"
+
 BACKUP="xtool.yml.bak"
 cp xtool.yml "$BACKUP"
 

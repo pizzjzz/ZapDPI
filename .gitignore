@@ -56,3 +56,6 @@ xtool/
 .swiftpm/
 *.ipa
 *.app
+
+# Локально вендоренные зависимости (scripts/setup-deps.sh)
+/Vendor/

@@ -96,12 +96,14 @@ C0RDPI/
 
 Зависимости SwiftPM:
 
-- [`mIwr/SwByeDPI`](https://github.com/mIwr/SwByeDPI) — ветка `master`
-  (на момент написания соответствует тегу `0.17.3+1`); продукты
-  `SwByeDPI` и `ByeDPIKit`.
+- [`mIwr/SwByeDPI`](https://github.com/mIwr/SwByeDPI) — **локальный path-пакет**
+  в `Vendor/SwByeDPI` на коммите `dd46b1c` (соответствует тегу `0.17.3+1`).
+  Его автоматически клонирует `scripts/setup-deps.sh` при первой сборке.
+  Такой способ нужен из-за бага xtool 1.24.x с branch-зависимостями
+  (временному пакету не копируется `Package.resolved`, xtool PR #290).
 - [`EbrahimTahernejad/Tun2SocksKit`](https://github.com/EbrahimTahernejad/Tun2SocksKit)
-  — ветка `main` (тег `5.20.0` имеет несовпадающий checksum бинарного
-  артефакта; в `main` манифест исправлен) — только для таргета расширения.
+  точной версии `5.14.4` (проверенный checksum; у тега `5.20.0` он битый) —
+  только для таргета расширения.
 
 ---
 

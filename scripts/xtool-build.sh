@@ -50,6 +50,11 @@ EOF
     fi
 }
 
+ensure_deps() {
+    info "Проверка локальных зависимостей..."
+    bash "$ROOT/scripts/setup-deps.sh"
+}
+
 # VPN-скрипт временно подменяет xtool.yml и возвращает его через trap.
 # Если прошлый запуск был убит — здесь восстанавливаем обычный конфиг.
 restore_xtool_config() {
@@ -76,12 +81,14 @@ pull_latest() {
 }
 
 build_dev() {
+    ensure_deps
     restore_xtool_config
     info "Сборка, установка и запуск на устройстве: xtool dev"
     xtool dev
 }
 
 build_app() {
+    ensure_deps
     restore_xtool_config
     info "Сборка приложения без установки: xtool dev build"
     xtool dev build
@@ -90,11 +97,13 @@ build_app() {
 }
 
 build_ipa() {
+    ensure_deps
     info "Сборка VPN IPA (с Network Extension)"
     bash "$ROOT/scripts/build-vpn-ipa.sh"
 }
 
 clean_and_build() {
+    ensure_deps
     restore_xtool_config
     info "Очистка .build, xtool, Package.resolved..."
     rm -rf .build xtool Package.resolved
