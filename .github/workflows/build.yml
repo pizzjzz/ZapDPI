@@ -1,52 +1,131 @@
-name: Validate
+name: Build C0RDPI IPA
 
-# Полная сборка C0RDPI выполняется локально через `xtool dev`
-# (нужны Xcode.xip и подключённый iPhone). CI проверяет манифест,
-# plist-файлы и конфигурацию xtool.
+# Автоматическая сборка C0RDPI на macOS-раннере GitHub.
+#
+# Зачем macOS: там предустановлен Xcode и iOS SDK — не нужен Xcode.xip
+# и сборка Darwin SDK под Linux, из-за которой падает локальная WSL-сборка.
+#
+# Артефакты:
+#   C0RDPI-proxy-ipa — приложение с SOCKS5-прокси ByeDPI (без Network Extension),
+#                      подписывается любым сервисом/Apple ID.
+#   C0RDPI-vpn-ipa   — то же приложение + C0RDPITunnel.appex (Packet Tunnel).
+#                      Требует подписи с entitlement packet-tunnel-provider.
+#
+# IPA собираются БЕЗ постоянной подписи (adhoc xtool), финальную подпись
+# выполняет ваш сервис (Signulous и т.п.) или Xcode.
 
 on:
   push:
     branches: [main]
-  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "C0RDPI-*.bat"
   workflow_dispatch:
+    inputs:
+      variant:
+        description: "Какой вариант собирать"
+        type: choice
+        options:
+          - both
+          - proxy
+          - vpn
+        default: both
+
+concurrency:
+  group: c0rdpi-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Validate package and configuration
-    runs-on: macos-15
+  build:
+    name: Build ${{ matrix.variant }} IPA
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [proxy, vpn]
+
+    # На ручном запуске можно выбрать один вариант; на push собираем оба.
+    if: >-
+      github.event_name == 'push' ||
+      inputs.variant == 'both' ||
+      inputs.variant == matrix.variant
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show Swift version
-        run: swift --version
-
-      - name: Validate Package.swift
-        run: swift package dump-package > /dev/null
-
-      - name: Validate plists
+      - name: Select Xcode
         run: |
-          plutil -lint Support/Info.plist
-          plutil -lint Support/C0RDPI.entitlements
-          plutil -lint Support/Tunnel-Info.plist
-          plutil -lint Support/Tunnel.entitlements
-          plutil -lint Support/C0RDPI.NE.entitlements
+          # На macos-26 Xcode 26.6 — версия по умолчанию, но фиксируем явно.
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          fi
+          xcodebuild -version
+          xcrun -sdk iphoneos --show-sdk-version
 
-      - name: Validate xtool.yml
-        run: |
-          ruby -ryaml -e '
-            cfg = YAML.load_file("xtool.yml")
-            abort("xtool.yml: version must be 1") unless cfg["version"] == 1
-            abort("xtool.yml: bundleID is required") if cfg["bundleID"].to_s.empty?
-            %w[infoPath entitlementsPath].each do |key|
-              path = cfg[key]
-              abort("xtool.yml: #{key} points to missing file #{path}") if path && !File.exist?(path)
-            end
-            puts "xtool.yml OK"
-          '
+      - name: Prepare vendored SwByeDPI
+        run: bash scripts/setup-deps.sh
 
-      - name: Check source layout
+      - name: Install xtool 1.27.0
         run: |
-          test -d Sources/C0RDPI
-          test -d Sources/C0RDPITunnel
-          ls Sources/C0RDPI Sources/C0RDPI/Core Sources/C0RDPI/UI Sources/C0RDPITunnel
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/xtool.app.zip \
+            "https://github.com/xtool-org/xtool/releases/download/1.27.0/xtool.app.zip"
+          rm -rf /tmp/xtool-app
+          unzip -q /tmp/xtool.app.zip -d /tmp/xtool-app
+          XTOOL_BIN="$(find /tmp/xtool-app -type f -path '*/MacOS/xtool' | head -1 || true)"
+          if [ -z "$XTOOL_BIN" ]; then
+            XTOOL_BIN="$(find /tmp/xtool-app -type f -name xtool | head -1)"
+          fi
+          echo "XTOOL_BIN=$XTOOL_BIN" >> "$GITHUB_ENV"
+          "$XTOOL_BIN" --version
+
+      - name: Select VPN configuration
+        if: matrix.variant == 'vpn'
+        run: cp xtool.vpn.yml xtool.yml
+
+      - name: Build with xtool
+        run: |
+          "$XTOOL_BIN" dev build
+
+      - name: Verify bundle
+        run: |
+          set -euo pipefail
+          APP="xtool/C0RDPI.app"
+          test -d "$APP"
+          echo "App bundle:"
+          ls -la "$APP" | head -30
+          if [ "${{ matrix.variant }}" = "vpn" ]; then
+            test -d "$APP/PlugIns/C0RDPITunnel.appex"
+            echo "Tunnel extension:"
+            ls -la "$APP/PlugIns/C0RDPITunnel.appex" | head -20
+          fi
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R xtool/C0RDPI.app Payload/C0RDPI.app
+          IPA="C0RDPI-${{ matrix.variant }}-unsigned.ipa"
+          rm -f "$IPA"
+          zip -qry "$IPA" Payload
+          rm -rf Payload
+          ls -lh "$IPA"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: C0RDPI-${{ matrix.variant }}-ipa
+          path: C0RDPI-${{ matrix.variant }}-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload app bundle (debug)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: C0RDPI-${{ matrix.variant }}-app-debug
+          path: xtool/C0RDPI.app
+          retention-days: 7

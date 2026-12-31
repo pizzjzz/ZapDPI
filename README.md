@@ -251,6 +251,33 @@ bash scripts/build-vpn-ipa.sh   # dist/C0RDPI-vpn-unsigned.ipa
 
 ---
 
+## Автоматическая сборка в GitHub Actions (без Mac и без локального SDK)
+
+Самый простой способ получить IPA — облачный macOS-раннер: там предустановлен
+Xcode 26.6 и iOS SDK 26.5, поэтому не нужен ни Xcode.xip, ни Darwin SDK из
+Linux-инструкций.
+
+Workflow `.github/workflows/build.yml`:
+
+- запускается на каждый push в `main` и вручную
+  (**Actions → Build C0RDPI IPA → Run workflow**, можно выбрать `proxy`/`vpn`/`both`);
+- клонирует SwByeDPI в `Vendor/` через `scripts/setup-deps.sh`;
+- ставит xtool 1.27.0 из официального `xtool.app.zip`;
+- собирает `C0RDPI.app` через `xtool dev build`;
+- для VPN-варианта подставляет `xtool.vpn.yml` и проверяет наличие
+  `PlugIns/C0RDPITunnel.appex`;
+- упаковывает два артефакта:
+  - **`C0RDPI-proxy-ipa`** — SOCKS-прокси приложение;
+  - **`C0RDPI-vpn-ipa`** — приложение + Packet Tunnel Extension.
+
+Скачать готовый `.ipa`: страница прогона **Actions → Build C0RDPI IPA →
+нужный run → Artifacts**. IPA собраны adhoc (без постоянной подписи) —
+дальше загрузите их в свой сервис подписи (Signulous и т.п.) или подпишите
+своим профилем. Для VPN-IPA сервис обязан поддерживать entitlement
+`packet-tunnel-provider` и подпись вложенного `.appex`.
+
+---
+
 ## Благодарности и лицензии
 
 - [hufrea/byedpi](https://github.com/hufrea/byedpi) — ядро обхода DPI.
